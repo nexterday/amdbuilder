@@ -14,6 +14,7 @@ __author__ = "Nexterday (https://github.com/nexterday/)"
 __copyright__ = "Copyright (c) 2026 Nexterday"
 
 import argparse
+import json
 import logging
 import re
 import time
@@ -79,6 +80,52 @@ MOODLE_PLUGIN_TYPES: Dict[str, str] = {
 }
 
 
+_component_cache: Dict[Path, Dict[str, str]] = {}
+
+
+def _below_public(folder: str) -> str:
+    return folder[len("public/"):] if folder.startswith("public/") else folder
+
+
+def load_component_map(moodle_root: Path) -> Dict[str, str]:
+    """
+    Read the folders of core subsystems and plugin types from `lib/components.json`,
+    and those of subplugins from `db/subplugins.json` of each plugin.
+
+    Subsystems map to a full name ('admin' -> 'core_admin'), plugin types end with a
+    slash ('mod/' -> 'mod').
+    """
+    root = moodle_root.resolve()
+    if root in _component_cache:
+        return _component_cache[root]
+    result: Dict[str, str] = {"lib": "core"}
+    # From Moodle 5.1 on the list stands beside `public`, and its paths begin with `public/`.
+    lists = [folder / "lib" / "components.json" for folder in (root, root.parent)]
+    components = next((path for path in lists if path.exists()), None)
+    if components:
+        data = json.loads(components.read_text(encoding="utf-8"))
+        for name, folder in data.get("subsystems", {}).items():
+            if folder:
+                result[_below_public(folder)] = f"core_{name}"
+        for ptype, folder in data.get("plugintypes", {}).items():
+            result[_below_public(folder) + "/"] = ptype
+    else:
+        for folder, ptype in MOODLE_PLUGIN_TYPES.items():
+            if folder != "lib":
+                result[folder + "/"] = ptype
+    for folder in [key for key in result if key.endswith("/")]:
+        for subplugins in root.glob(f"{folder}*/db/subplugins.json"):
+            plugin = subplugins.parent.parent.relative_to(root).as_posix()
+            data = json.loads(subplugins.read_text(encoding="utf-8"))
+            for ptype, subfolder in data.get("subplugintypes", {}).items():
+                result[f"{plugin}/{subfolder}/"] = ptype
+            for ptype, subfolder in data.get("plugintypes", {}).items():
+                # The older key holds paths from the Moodle root.
+                result.setdefault(_below_public(subfolder) + "/", ptype)
+    _component_cache[root] = result
+    return result
+
+
 def resolve_moodle_component(amd_dir: Path, moodle_root: Optional[Path] = None) -> str:
     """
     Determine the frankenstyle component name (e.g. 'core', 'mod_forum', 'tool_lp')
@@ -98,15 +145,12 @@ def resolve_moodle_component(amd_dir: Path, moodle_root: Optional[Path] = None) 
     if moodle_root:
         try:
             rel_path = plugin_dir.relative_to(moodle_root.resolve()).as_posix()
-            if rel_path == "lib":
-                return "core"
-            for prefix in sorted(MOODLE_PLUGIN_TYPES.keys(), key=len, reverse=True):
-                ptype = MOODLE_PLUGIN_TYPES[prefix]
-                if rel_path == prefix:
-                    return ptype
-                if rel_path.startswith(prefix + "/"):
-                    plugin_name = rel_path[len(prefix) + 1 :].split("/")[0]
-                    return f"{ptype}_{plugin_name}"
+            component_map = load_component_map(moodle_root)
+            if rel_path in component_map:
+                return component_map[rel_path]
+            parent, _, name = rel_path.rpartition("/")
+            if parent + "/" in component_map:
+                return f"{component_map[parent + '/']}_{name}"
         except ValueError:
             pass
 
@@ -152,77 +196,218 @@ def resolve_import_specifier(specifier: str, current_module_id: str) -> str:
     return re.sub(r"\.js$", "", resolved)
 
 
+_REGEX_KEYWORDS = {
+    "return", "typeof", "case", "in", "of", "delete", "void", "throw", "new", "else", "do", "instanceof", "yield", "await",
+}
+
+
+def _skip_quoted(code: str, start: int) -> int:
+    """Return the index behind the string that starts at `start`."""
+    quote = code[start]
+    i = start + 1
+    while i < len(code) and code[i] != quote and code[i] != "\n":
+        i += 2 if code[i] == "\\" else 1
+    return min(i + 1, len(code))
+
+
+def _skip_block_comment(code: str, start: int) -> int:
+    end = code.find("*/", start + 2)
+    return len(code) if end < 0 else end + 2
+
+
+def _skip_line_comment(code: str, start: int) -> int:
+    end = code.find("\n", start)
+    return len(code) if end < 0 else end
+
+
+def _skip_template(code: str, start: int) -> int:
+    """Return the index behind a template literal, which may hold further templates in `${...}`."""
+    i = start + 1
+    while i < len(code):
+        if code[i] == "\\":
+            i += 2
+        elif code[i] == "`":
+            return i + 1
+        elif code.startswith("${", i):
+            i += 2
+            expression = i
+            depth = 1
+            while i < len(code) and depth:
+                char = code[i]
+                if char in "'\"":
+                    i = _skip_quoted(code, i)
+                elif char == "`":
+                    i = _skip_template(code, i)
+                elif code.startswith("/*", i):
+                    i = _skip_block_comment(code, i)
+                elif code.startswith("//", i):
+                    i = _skip_line_comment(code, i)
+                elif char == "/" and _regex_may_start(code[expression:i]):
+                    i = max(_skip_regex(code, i), i + 1)
+                else:
+                    depth += {"{": 1, "}": -1}.get(char, 0)
+                    i += 1
+        else:
+            i += 1
+    return len(code)
+
+
+def _skip_regex(code: str, start: int) -> int:
+    """Return the index behind a regular expression literal, or `start` if there is none."""
+    i = start + 1
+    in_class = False
+    while i < len(code) and code[i] != "\n":
+        char = code[i]
+        if char == "\\":
+            i += 2
+            continue
+        if char == "[":
+            in_class = True
+        elif char == "]":
+            in_class = False
+        elif char == "/" and not in_class:
+            i += 1
+            while i < len(code) and code[i].isalpha():
+                i += 1
+            return i
+        i += 1
+    return start
+
+
+def _regex_may_start(before: str) -> bool:
+    """Decide from the code in front of a slash whether it starts a regular expression or divides."""
+    before = re.sub(r"(?:__COM_\d+__|\s)+$", "", before[-300:])
+    if not before:
+        return True
+    word = re.search(r"[\w$]+$", before)
+    if word:
+        return word.group(0) in _REGEX_KEYWORDS
+    return before[-1] not in ")]}"
+
+
 def mask_comments_and_strings(code: str) -> Tuple[str, List[str]]:
     """
-    Replace string literals and comments with line-count-preserving placeholders
-    so regex parsing never accidentally matches import/export inside strings/comments.
+    Replace strings, templates and regular expressions by `__TOK_n__` and comments by
+    `__COM_n__`, so that the patterns below never match inside of them. Each placeholder is
+    followed by the line breaks of the text it stands for.
     """
     tokens: List[str] = []
-    pattern = re.compile(
-        r"""
-        (?P<block_comment>/\*[\s\S]*?\*/) |
-        (?P<line_comment>//[^\n]*) |
-        (?P<template>`(?:\\[\s\S]|[^\\`])*`) |
-        (?P<dq>"(?:\\.|[^"\\\n])*") |
-        (?P<sq>'(?:\\.|[^'\\\n])*')
-        """,
-        re.VERBOSE,
-    )
-
-    def replacer(match: re.Match) -> str:
-        text = match.group(0)
-        idx = len(tokens)
+    masked = ""
+    i = 0
+    plain_from = 0
+    while i < len(code):
+        char = code[i]
+        kind = "TOK"
+        end = i
+        if char in "'\"":
+            end = _skip_quoted(code, i)
+        elif char == "`":
+            end = _skip_template(code, i)
+        elif code.startswith("/*", i):
+            kind, end = "COM", _skip_block_comment(code, i)
+        elif code.startswith("//", i):
+            kind, end = "COM", _skip_line_comment(code, i)
+        elif char == "/" and _regex_may_start(masked + code[plain_from:i]):
+            end = _skip_regex(code, i)
+        if end == i:
+            i += 1
+            continue
+        text = code[i:end]
+        masked += code[plain_from:i] + f"__{kind}_{len(tokens)}__" + "\n" * text.count("\n")
         tokens.append(text)
-        newlines = text.count("\n")
-        return f"__TOK_{idx}__" + ("\n" * newlines)
-
-    masked = pattern.sub(replacer, code)
-    return masked, tokens
+        i = plain_from = end
+    return masked + code[plain_from:], tokens
 
 
 def unmask_tokens(code: str, tokens: List[str]) -> str:
-    """Restore masked strings and comments."""
-    def replacer(match: re.Match) -> str:
-        idx = int(match.group(1))
-        return tokens[idx]
+    """Restore masked texts together with exactly the line breaks they contain."""
+    def replacer(match: "re.Match[str]") -> str:
+        token = tokens[int(match.group(1))]
+        return token + match.group(2)[token.count("\n"):]
 
-    return re.sub(r"__TOK_(\d+)__(?:\n*)", replacer, code)
+    return re.sub(r"__(?:TOK|COM)_(\d+)__(\n*)", replacer, code)
 
 
-def _restore_inline(text: str, tokens: List[str]) -> str:
-    """Restore tokens inside a single statement without extra trailing newlines."""
-    return re.sub(r"__TOK_(\d+)__", lambda m: tokens[int(m.group(1))], text)
+def _specifier(placeholder: str, tokens: List[str]) -> str:
+    """Return the text of a string literal that stands behind `from` or `import`."""
+    return tokens[int(re.findall(r"\d+", placeholder)[0])][1:-1]
+
+
+def _without_comments(clause: str) -> str:
+    return " ".join(re.sub(r"__COM_\d+__", " ", clause).split())
 
 
 def _parse_named_bindings(clause: str) -> List[Tuple[str, str]]:
     """Parse '{ a, b as c }' into [('a', 'a'), ('b', 'c')]."""
-    inner = clause.strip().lstrip("{").rstrip("}").strip()
-    if not inner:
-        return []
     pairs: List[Tuple[str, str]] = []
-    for item in inner.split(","):
-        item = item.strip()
-        if not item:
-            continue
-        if re.search(r"\bas\b", item):
-            orig, alias = re.split(r"\s+as\s+", item, maxsplit=1)
-            pairs.append((orig.strip(), alias.strip()))
-        else:
-            pairs.append((item, item))
+    for item in clause.strip().strip("{}").split(","):
+        names = re.split(r"\s+as\s+", item.strip())
+        if names[0]:
+            pairs.append((names[0], names[-1]))
     return pairs
 
 
-def _format_single_line_replacement(replacement: str, original_span: str) -> str:
-    """
-    Ensure a multi-line statement replacement occupies the exact same number
-    of newlines as the original span so subsequent line numbers never shift.
-    """
-    orig_newlines = original_span.count("\n")
-    rep_newlines = replacement.count("\n")
-    diff = orig_newlines - rep_newlines
-    if diff > 0:
-        return replacement + ("\n" * diff)
-    return replacement
+def _keep_lines(replacement: str, original: str) -> str:
+    """Give a replacement as many line breaks as the original, so that later lines do not move."""
+    comments = " ".join(re.findall(r"__COM_\d+__", original))
+    missing = original.count("\n") - replacement.count("\n")
+    if comments and missing:
+        # A line comment must stay the last thing on its line.
+        return f"{replacement} {comments}" + "\n" * missing
+    return replacement + "\n" * missing
+
+
+def _split_top_level(text: str) -> List[str]:
+    """Split at commas that are not inside of brackets."""
+    parts = [""]
+    depth = 0
+    for char in text:
+        depth += {"(": 1, "[": 1, "{": 1, ")": -1, "]": -1, "}": -1}.get(char, 0)
+        if char == "," and depth == 0:
+            parts.append("")
+        else:
+            parts[-1] += char
+    return parts
+
+
+def _pattern_names(pattern: str) -> List[str]:
+    """Names that a declaration such as `a`, `{a, b: c = 1}` or `[a, ...b]` introduces."""
+    pattern = pattern.strip()
+    if pattern[:1] not in ("{", "["):
+        name = re.match(r"(?:\.\.\.)?\s*([A-Za-z_$][\w$]*)", pattern)
+        return [name.group(1)] if name else []
+    names: List[str] = []
+    depth = 0
+    end = len(pattern)
+    for i, char in enumerate(pattern):
+        depth += {"{": 1, "[": 1, "}": -1, "]": -1}.get(char, 0)
+        if depth == 0:
+            end = i
+            break
+    for part in _split_top_level(pattern[1:end]):
+        if pattern[0] == "{" and re.match(r"\s*(?:[\w$]+|\[[^\]]*\])\s*:", part):
+            part = part.split(":", 1)[1]
+        names.extend(_pattern_names(part))
+    return names
+
+
+def _declared_names(code: str) -> List[str]:
+    """Names declared by the text behind `const`, `let` or `var`, up to the end of the statement."""
+    depth = 0
+    end = len(code)
+    for i, char in enumerate(code):
+        depth += {"(": 1, "[": 1, "{": 1, ")": -1, "]": -1, "}": -1}.get(char, 0)
+        if char == ";" and depth == 0:
+            end = i
+            break
+        if char == "\n" and depth == 0:
+            before = re.sub(r"(?:__COM_\d+__|\s)+$", "", code[:i])
+            after = re.sub(r"^(?:__COM_\d+__|\s)+", "", code[i:i + 300])
+            if before[-1:] not in tuple(",=+-*/%&|^?:<>(") and not re.match(r"[,=+*/%&|^?:<>.(\[]", after):
+                end = i
+                break
+    statement = re.sub(r"__COM_\d+__", " ", code[:end])
+    return [name for part in _split_top_level(statement) for name in _pattern_names(part)]
 
 
 def transpile_esm_to_amd(source: str, module_id: str) -> str:
@@ -231,236 +416,178 @@ def transpile_esm_to_amd(source: str, module_id: str) -> str:
     1:1 line numbering with `source`.
     """
     masked, tokens = mask_comments_and_strings(source)
+    is_module = re.search(r"^[ \t]*(?:import\b\s*[^(.\s]|export\b\s*[\w{*$])", masked, re.MULTILINE)
 
-    # Check if file is already written in legacy AMD define(...) format
-    if re.search(r"(?:^|\n)\s*define\s*\(", masked):
-        anon_define = re.compile(r"(\bdefine\s*\(\s*)(\[|function\b)")
-        if anon_define.search(masked):
-            masked = anon_define.sub(rf'\1"{module_id}", \2', masked, count=1)
-        return unmask_tokens(masked, tokens)
+    # Files in the older define(...) format, also wrapped in a UMD header, only need their name.
+    define_call = re.compile(r"(?<![\w$.])(define\s*\(\s*)(?!\s|__TOK_|\))")
+    if not is_module and define_call.search(masked):
+        return unmask_tokens(define_call.sub(lambda m: f'{m.group(1)}"{module_id}", ', masked), tokens)
 
     dependencies: List[str] = []
     factory_params: List[str] = []
-    post_header_vars: List[str] = []
-    has_named_exports = False
-    default_export_expr: Optional[str] = None
-    dep_counter = 0
+    export_getters: List[str] = []
+    default_export: Optional[str] = None
+    uses_dynamic_import = False
 
-    def register_dep(raw_spec: str, preferred_param: Optional[str] = None) -> str:
-        nonlocal dep_counter
-        resolved = resolve_import_specifier(raw_spec, module_id)
-        if resolved in dependencies:
-            idx = dependencies.index(resolved)
-            return factory_params[idx]
-        param = preferred_param or f"_dep{dep_counter}"
-        if param in factory_params:
-            param = f"{param}_{dep_counter}"
-        dep_counter += 1
-        dependencies.append(resolved)
-        factory_params.append(param)
-        return param
+    def register_dep(placeholder: str) -> str:
+        resolved = resolve_import_specifier(_specifier(placeholder, tokens), module_id)
+        if resolved not in dependencies:
+            dependencies.append(resolved)
+            factory_params.append(f"_dep{len(factory_params)}")
+        return factory_params[dependencies.index(resolved)]
 
-    # --- 1. Process all `import` statements ---
+    def default_of(param: str) -> str:
+        return f"(({param} && {param}.__esModule) ? {param}.default : {param})"
+
+    def add_export(name: str, expression: str) -> None:
+        nonlocal default_export
+        if name == "default":
+            default_export = expression
+        else:
+            export_getters.append(
+                f'Object.defineProperty(exports, "{name}", {{enumerable: true, get: function() {{ return {expression}; }}}});'
+            )
+
+    # A statement ends with a semicolon, at the end of the line or before a comment.
+    statement_end = r"[ \t]*(?:;|(?=\n|\Z|__COM_))"
+    statement_start = r"(?:^|(?<=;))(?P<indent>[ \t]*(?:__COM_\d+__[ \t]*)*)"
+
+    # --- 1. `import` statements ---
     import_pattern = re.compile(
-        r"""
-        ^[ \t]*import\s+
-        (?:
-            (?P<side_effect>__TOK_\d+__)
-            |
-            (?P<clause>[\s\S]*?)\s+from\s+(?P<spec>__TOK_\d+__)
-        )
-        [ \t]*;?[ \t]*$
-        """,
-        re.MULTILINE | re.VERBOSE,
+        statement_start + r"import\s*(?:(?P<side_effect>__TOK_\d+__)|(?P<clause>[\w$*{][^;()=]*?)\s*\bfrom\s*(?P<spec>__TOK_\d+__))"
+        + statement_end,
+        re.MULTILINE,
     )
 
-    def handle_import(match: re.Match) -> str:
-        span = match.group(0)
+    def handle_import(match: "re.Match[str]") -> str:
+        body = match.group(0)[len(match.group("indent")):]
         if match.group("side_effect"):
-            raw_spec = _restore_inline(match.group("side_effect"), tokens).strip("'\"")
-            register_dep(raw_spec)
-            return _format_single_line_replacement("", span)
-
-        clause = " ".join(match.group("clause").split())
-        raw_spec = _restore_inline(match.group("spec"), tokens).strip("'\"")
-
-        # Case A: import * as Foo from 'mod'
-        ns_match = re.match(r"^\*\s+as\s+([A-Za-z_$][\w$]*)$", clause)
-        if ns_match:
-            alias = ns_match.group(1)
-            register_dep(raw_spec, alias)
-            return _format_single_line_replacement("", span)
-
-        # Case B: import Foo from 'mod' (Default import)
-        def_match = re.match(r"^([A-Za-z_$][\w$]*)$", clause)
-        if def_match:
-            alias = def_match.group(1)
-            param = register_dep(raw_spec, alias)
-            code = f"var {alias} = ({param} && {param}.__esModule) ? {param}.default : {param};"
-            if alias == param:
-                idx = factory_params.index(param)
-                raw_param = f"_raw_{alias}"
-                factory_params[idx] = raw_param
-                code = f"var {alias} = ({raw_param} && {raw_param}.__esModule) ? {raw_param}.default : {raw_param};"
-            return _format_single_line_replacement(code, span)
-
-        # Case C: import { a, b as c } from 'mod'
-        if clause.startswith("{") and clause.endswith("}"):
-            param = register_dep(raw_spec)
-            bindings = _parse_named_bindings(clause)
-            assigns = " ".join(f"var {alias} = {param}.{orig};" for orig, alias in bindings)
-            return _format_single_line_replacement(assigns, span)
-
-        # Case D: import Foo, { a, b as c } from 'mod'
-        mixed_match = re.match(r"^([A-Za-z_$][\w$]*)\s*,\s*({[\s\S]*})$", clause)
-        if mixed_match:
-            def_alias = mixed_match.group(1)
-            bindings = _parse_named_bindings(mixed_match.group(2))
-            param = register_dep(raw_spec, f"_raw_{def_alias}")
-            parts = [
-                f"var {def_alias} = ({param} && {param}.__esModule) ? {param}.default : {param};"
-            ]
-            parts.extend(f"var {alias} = {param}.{orig};" for orig, alias in bindings)
-            return _format_single_line_replacement(" ".join(parts), span)
-
-        # Case E: import Foo, * as Bar from 'mod'
-        mixed_ns_match = re.match(
-            r"^([A-Za-z_$][\w$]*)\s*,\s*\*\s+as\s+([A-Za-z_$][\w$]*)$", clause
-        )
-        if mixed_ns_match:
-            def_alias, ns_alias = mixed_ns_match.group(1), mixed_ns_match.group(2)
-            param = register_dep(raw_spec, ns_alias)
-            code = f"var {def_alias} = ({param} && {param}.__esModule) ? {param}.default : {param};"
-            return _format_single_line_replacement(code, span)
-
-        return span
+            register_dep(match.group("side_effect"))
+            return match.group("indent")
+        param = register_dep(match.group("spec"))
+        code: List[str] = []
+        for part in _split_top_level(_without_comments(match.group("clause"))):
+            part = part.strip()
+            if part.startswith("{"):
+                for name, alias in _parse_named_bindings(part):
+                    code.append(f"var {alias} = {default_of(param) if name == 'default' else f'{param}.{name}'};")
+            elif part.startswith("*"):
+                code.append(f"var {part.split()[-1]} = {param};")
+            elif part:
+                code.append(f"var {part} = {default_of(param)};")
+        return match.group("indent") + _keep_lines(" ".join(code), body)
 
     masked = import_pattern.sub(handle_import, masked)
 
-    # --- 2. Process `export ... from '...'` re-exports ---
+    # --- 2. `export ... from '...'` ---
     reexport_pattern = re.compile(
-        r"""
-        ^[ \t]*export\s+
-        (?P<clause>\*|{[\s\S]*?})\s+
-        from\s+(?P<spec>__TOK_\d+__)
-        [ \t]*;?[ \t]*$
-        """,
-        re.MULTILINE | re.VERBOSE,
+        statement_start + r"export\s*(?P<clause>\*(?:\s*as\s+[\w$]+)?|{[^}]*})\s*from\s*(?P<spec>__TOK_\d+__)" + statement_end,
+        re.MULTILINE,
     )
 
-    def handle_reexport(match: re.Match) -> str:
-        nonlocal has_named_exports
-        has_named_exports = True
-        span = match.group(0)
-        clause = " ".join(match.group("clause").split())
-        raw_spec = _restore_inline(match.group("spec"), tokens).strip("'\"")
-        param = register_dep(raw_spec)
+    def handle_reexport(match: "re.Match[str]") -> str:
+        body = match.group(0)[len(match.group("indent")):]
+        param = register_dep(match.group("spec"))
+        clause = _without_comments(match.group("clause"))
         if clause == "*":
-            code = f"Object.keys({param}).forEach(function(k) {{ if (k !== 'default') exports[k] = {param}[k]; }});"
+            export_getters.append(
+                f"Object.keys({param}).forEach(function(k) {{ if (k !== 'default' && !(k in exports)) "
+                f"{{ Object.defineProperty(exports, k, {{enumerable: true, configurable: true, get: function() {{ return {param}[k]; }}}}); }} }});"
+            )
+        elif clause.startswith("*"):
+            add_export(clause.split()[-1], param)
         else:
-            bindings = _parse_named_bindings(clause)
-            code = " ".join(f"exports.{alias} = {param}.{orig};" for orig, alias in bindings)
-        return _format_single_line_replacement(code, span)
+            for name, alias in _parse_named_bindings(clause):
+                add_export(alias, default_of(param) if name == "default" else f"{param}.{name}")
+        return match.group("indent") + _keep_lines("", body)
 
     masked = reexport_pattern.sub(handle_reexport, masked)
 
-    # --- 3. Process `export default ...` ---
-    def_decl_pattern = re.compile(
-        r"^([ \t]*)export\s+default\s+((?:async\s+)?function\b|class\b)",
-        re.MULTILINE,
-    )
-    if def_decl_pattern.search(masked):
-        default_export_expr = "_defaultExport"
-        masked = def_decl_pattern.sub(r"\1var _defaultExport = \2", masked, count=1)
-
-    def_expr_pattern = re.compile(
-        r"^([ \t]*)export\s+default\s+",
-        re.MULTILINE,
-    )
-    if default_export_expr is None and def_expr_pattern.search(masked):
-        default_export_expr = "_defaultExport"
-        masked = def_expr_pattern.sub(r"\1var _defaultExport = ", masked, count=1)
-
-    # --- 4. Process named exports ---
-    export_var_pattern = re.compile(
-        r"^([ \t]*)export\s+(const|let|var)\s+([A-Za-z_$][\w$]*)",
+    # --- 3. `export default ...` ---
+    default_pattern = re.compile(
+        statement_start + r"export\s+default\b(?P<gap>\s*)"
+        r"(?P<decl>(?:(?:async\s+)?function\b\s*\*?|class\b)\s*(?P<name>(?!extends\b)[A-Za-z_$][\w$]*)?)?",
         re.MULTILINE,
     )
 
-    def handle_export_var(match: re.Match) -> str:
-        nonlocal has_named_exports
-        has_named_exports = True
-        indent, kind, name = match.group(1), match.group(2), match.group(3)
-        post_header_vars.append(f"exports.{name} = {name};")
-        return f"{indent}{kind} {name}"
+    def handle_default(match: "re.Match[str]") -> str:
+        nonlocal default_export
+        declaration = match.group("decl") or ""
+        lines = "\n" * match.group("gap").count("\n")
+        if match.group("name"):
+            # The name stays known to the rest of the module.
+            default_export = match.group("name")
+            return match.group("indent") + lines + declaration
+        default_export = "_defaultExport"
+        return f"{match.group('indent')}var _defaultExport = {lines}{declaration}"
 
-    masked = export_var_pattern.sub(handle_export_var, masked)
+    masked = default_pattern.sub(handle_default, masked, count=1)
 
-    export_fn_cls_pattern = re.compile(
-        r"^([ \t]*)export\s+((?:async\s+)?function\*?|class)\s+([A-Za-z_$][\w$]*)",
+    # --- 4. Named exports ---
+    declaration_pattern = re.compile(
+        statement_start + r"export\s+(?P<decl>(?P<kind>const|let|var|class|(?:async\s+)?function\s*\*?)(?=[\s{\[])\s*)",
         re.MULTILINE,
     )
 
-    def handle_export_fn_cls(match: re.Match) -> str:
-        nonlocal has_named_exports
-        has_named_exports = True
-        indent, decl, name = match.group(1), match.group(2), match.group(3)
-        post_header_vars.append(f"exports.{name} = {name};")
-        return f"{indent}{decl} {name}"
+    def handle_declaration(match: "re.Match[str]") -> str:
+        rest = match.string[match.end():]
+        if match.group("kind") in ("const", "let", "var"):
+            names = _declared_names(rest)
+        else:
+            names = _pattern_names(rest)
+        for name in names:
+            add_export(name, name)
+        return match.group("indent") + match.group("decl")
 
-    masked = export_fn_cls_pattern.sub(handle_export_fn_cls, masked)
+    masked = declaration_pattern.sub(handle_declaration, masked)
 
-    export_list_pattern = re.compile(
-        r"^[ \t]*export\s*({[\s\S]*?})[ \t]*;?[ \t]*$",
-        re.MULTILINE,
-    )
+    list_pattern = re.compile(statement_start + r"export\s*(?P<clause>{[^}]*})" + statement_end, re.MULTILINE)
 
-    def handle_export_list(match: re.Match) -> str:
-        nonlocal has_named_exports
-        span = match.group(0)
-        bindings = _parse_named_bindings(match.group(1))
-        assigns: List[str] = []
-        for orig, alias in bindings:
-            if alias == "default":
-                nonlocal default_export_expr
-                default_export_expr = orig
-            else:
-                has_named_exports = True
-                assigns.append(f"exports.{alias} = {orig};")
-        return _format_single_line_replacement(" ".join(assigns), span)
+    def handle_list(match: "re.Match[str]") -> str:
+        for name, alias in _parse_named_bindings(_without_comments(match.group("clause"))):
+            add_export(alias, name)
+        return match.group("indent") + _keep_lines("", match.group(0)[len(match.group("indent")):])
 
-    masked = export_list_pattern.sub(handle_export_list, masked)
+    masked = list_pattern.sub(handle_list, masked)
 
-    # --- 5. Assemble AMD wrapper without adding leading/trailing lines ---
-    needs_exports_obj = has_named_exports and default_export_expr is None
-    if needs_exports_obj:
+    # --- 5. Dynamic `import(...)` ---
+    def handle_dynamic(match: "re.Match[str]") -> str:
+        nonlocal uses_dynamic_import
+        uses_dynamic_import = True
+        if match.group(1):
+            tokens.append(f'"{resolve_import_specifier(_specifier(match.group(1), tokens), module_id)}"')
+            return f"_dynamicImport(__TOK_{len(tokens) - 1}__"
+        return "_dynamicImport("
+
+    masked = re.sub(r"(?<![\w$.])import\s*\(\s*(__TOK_\d+__(?=\s*\)))?", handle_dynamic, masked)
+
+    # --- 6. AMD wrapper on the first and the last line ---
+    if export_getters:
         dependencies.insert(0, "exports")
         factory_params.insert(0, "exports")
 
-    deps_json = "[" + ", ".join(f'"{d}"' for d in dependencies) + "]"
-    params_str = ", ".join(factory_params)
+    names = ", ".join(json.dumps(name) for name in dependencies)
+    header = f'define("{module_id}", [{names}], function({", ".join(factory_params)}) {{ "use strict"; '
+    if export_getters:
+        header += 'Object.defineProperty(exports, "__esModule", {value: true}); ' + " ".join(export_getters) + " "
+    if uses_dynamic_import:
+        header += (
+            "var _dynamicImport = function(name) { return new Promise(function(resolve, reject) "
+            "{ window.require([name], resolve, reject); }); }; "
+        )
 
-    lines = masked.split("\n")
-    header = f'define("{module_id}", {deps_json}, function({params_str}) {{ "use strict"; '
-    if needs_exports_obj:
-        header += 'Object.defineProperty(exports, "__esModule", {value: true}); '
+    footer = " });"
+    if default_export is not None:
+        footer = f" ;return {default_export};{footer}"
 
+    # The closing goes to the last line that has text, so the number of lines stays the same.
+    ending = "\n" if masked.endswith("\n") else ""
+    lines = masked[:len(masked) - len(ending)].split("\n")
+    # A line comment at the very end would swallow the footer.
+    last = re.match(r"^(.*?)((?:__COM_\d+__\s*)*)$", lines[-1])
+    lines[-1] = f"{last.group(1)}{footer}{' ' if last.group(2) else ''}{last.group(2)}"
     lines[0] = header + lines[0]
-
-    footer_parts: List[str] = []
-    if needs_exports_obj and post_header_vars:
-        footer_parts.extend(post_header_vars)
-
-    if default_export_expr is not None:
-        footer_parts.append(f"return {default_export_expr};")
-    elif needs_exports_obj:
-        footer_parts.append("return exports;")
-
-    footer = (" " + " ".join(footer_parts) if footer_parts else "") + " });"
-    lines[-1] = lines[-1] + footer
-
-    result = "\n".join(lines)
-    return unmask_tokens(result, tokens)
+    return unmask_tokens("\n".join(lines) + ending, tokens)
 
 
 def discover_amd_dirs(target: Path) -> List[Path]:
@@ -596,8 +723,13 @@ def watch_targets(
 
 
 def find_moodle_root(start_path: Path) -> Optional[Path]:
-    """Walk up directories to find Moodle's root (containing version.php and lib/moodlelib.php)."""
+    """
+    Walk up directories to find Moodle's root (containing version.php and lib/moodlelib.php).
+    From Moodle 5.1 on this is the folder `public` of the installation.
+    """
     current = start_path.resolve()
+    if (current / "public" / "lib" / "moodlelib.php").exists():
+        return current / "public"
     for parent in [current, *current.parents]:
         if (parent / "version.php").exists() and (parent / "lib" / "moodlelib.php").exists():
             return parent
@@ -647,10 +779,22 @@ def main() -> None:
         return
 
     total_built = 0
-    for amd_dir in discover_amd_dirs(target):
-        total_built += build_amd_directory(amd_dir, moodle_root, args.component)
+    failed = 0
+    amd_dirs = discover_amd_dirs(target)
+    if not amd_dirs:
+        raise SystemExit(f"No amd/src folder found below {target}")
+    if args.component and len(amd_dirs) > 1:
+        raise SystemExit(f"--component names one plugin, but there are {len(amd_dirs)} amd folders below {target}")
+    for amd_dir in amd_dirs:
+        try:
+            total_built += build_amd_directory(amd_dir, moodle_root, args.component)
+        except (OSError, ValueError) as exc:
+            logger.error("%s", exc)
+            failed += 1
 
     logger.info("Done. Built %d Moodle AMD module(s).", total_built)
+    if failed:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

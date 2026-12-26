@@ -1,0 +1,20 @@
+name: Wrong build
+description: A module is built wrongly, is left out, or the program stops.
+body:
+  - type: textarea
+    id: code
+    attributes:
+      label: Shortest module that shows it
+      render: javascript
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What was built, or the message, and what you expected
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Python version, system and Moodle version
