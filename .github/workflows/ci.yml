@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [ubuntu-latest]
+        python: ['3.9', '3.12', '3.14']
+        include:
+          - system: ubuntu-22.04
+            python: '3.8'
+          - system: macos-latest
+            python: '3.14'
+          - system: windows-latest
+            python: '3.14'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -W error -m unittest discover -s tests -v
+
+  moodle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        branch: [MOODLE_405_STABLE, MOODLE_500_STABLE, MOODLE_503_STABLE]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - name: Get Moodle
+        env:
+          BRANCH: ${{ matrix.branch }}
+        run: git clone --quiet --depth 1 --branch "$BRANCH" https://github.com/moodle/moodle.git "$RUNNER_TEMP/moodle"
+      - name: Build all modules of Moodle and compare them with Moodle's own build
+        run: tests/compare_with_moodle.sh "$RUNNER_TEMP/moodle"
+
+  ci-result:
+    needs: [test, moodle]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.test.result }}" = success && test "${{ needs.moodle.result }}" = success
