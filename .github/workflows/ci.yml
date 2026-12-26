@@ -21,10 +21,12 @@ jobs:
       fail-fast: false
       matrix:
         system: [ubuntu-latest]
-        python: ['3.9', '3.12', '3.14']
+        python: ['3.12', '3.14']
         include:
           - system: ubuntu-22.04
             python: '3.8'
+          - system: ubuntu-22.04
+            python: '3.9'
           - system: macos-latest
             python: '3.14'
           - system: windows-latest
