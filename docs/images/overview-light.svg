@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 254" role="img" aria-labelledby="t">
+<title id="t">Two ways to build the JavaScript of a Moodle plugin. The usual way needs Node.js, the packages of Moodle and Grunt. With amdbuilder, Python and one file are enough.</title>
+<g font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'DejaVu Sans Mono',monospace">
+<rect x="2" y="16" width="436" height="232" fill="none" stroke="#8c959f" stroke-width="1.6"/>
+<rect x="16" y="4" width="109" height="24" fill="#ffffff"/>
+<text x="24" y="22" font-size="17" font-weight="700" fill="#1f2328" text-anchor="start" xml:space="preserve">usual way</text>
+<rect x="24" y="52" width="220" height="36" rx="4" fill="none" stroke="#8c959f" stroke-width="2.2"/>
+<text x="134.0" y="76" font-size="16" font-weight="700" fill="#1f2328" text-anchor="middle" xml:space="preserve">Node.js</text>
+<rect x="24" y="98" width="220" height="36" rx="4" fill="none" stroke="#8c959f" stroke-width="2.2"/>
+<text x="134.0" y="122" font-size="16" font-weight="700" fill="#1f2328" text-anchor="middle" xml:space="preserve">packages of Moodle</text>
+<rect x="24" y="144" width="220" height="36" rx="4" fill="none" stroke="#8c959f" stroke-width="2.2"/>
+<text x="134.0" y="168" font-size="16" font-weight="700" fill="#1f2328" text-anchor="middle" xml:space="preserve">Grunt</text>
+<path d="M258 116H288" fill="none" stroke="#8c959f" stroke-width="3"/>
+<path d="M300 116l-13-8v16z" fill="#8c959f"/>
+<rect x="314" y="98" width="92" height="36" rx="4" fill="none" stroke="#8c959f" stroke-width="2.2"/>
+<text x="360.0" y="122" font-size="16" font-weight="700" fill="#1f2328" text-anchor="middle" xml:space="preserve">build</text>
+<text x="24" y="224" font-size="16" font-weight="400" fill="#1f2328" text-anchor="start" xml:space="preserve">For releases: this one is required.</text>
+<rect x="462" y="16" width="436" height="232" fill="none" stroke="#0f766e" stroke-width="1.6"/>
+<rect x="476" y="4" width="170" height="24" fill="#ffffff"/>
+<text x="484" y="22" font-size="17" font-weight="700" fill="#0f766e" text-anchor="start" xml:space="preserve">with amdbuilder</text>
+<rect x="484" y="98" width="220" height="36" rx="4" fill="none" stroke="#0f766e" stroke-width="2.2"/>
+<text x="594.0" y="122" font-size="16" font-weight="700" fill="#0f766e" text-anchor="middle" xml:space="preserve">Python, one file</text>
+<path d="M718 116H748" fill="none" stroke="#0f766e" stroke-width="3"/>
+<path d="M760 116l-13-8v16z" fill="#0f766e"/>
+<rect x="774" y="98" width="92" height="36" rx="4" fill="none" stroke="#0f766e" stroke-width="2.2"/>
+<text x="820.0" y="122" font-size="16" font-weight="700" fill="#0f766e" text-anchor="middle" xml:space="preserve">build</text>
+<text x="484" y="224" font-size="16" font-weight="400" fill="#1f2328" text-anchor="start" xml:space="preserve">For daily work: change, save, try.</text>
+</g>
+</svg>

@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 264" role="img" aria-labelledby="t">
+<title id="t">Three steps. During the work the build comes from amdbuilder. Before a release you run Grunt, the build tool of Moodle, once. The checks of Moodle accept this build.</title>
+<g font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'DejaVu Sans Mono',monospace">
+<rect x="2" y="16" width="284" height="242" fill="none" stroke="#8c959f" stroke-width="1.6"/>
+<rect x="16" y="4" width="191" height="24" fill="#ffffff"/>
+<text x="24" y="22" font-size="17" font-weight="700" fill="#1f2328" text-anchor="start" xml:space="preserve">1 during the work</text>
+<text x="78.0" y="58" font-size="14" font-weight="400" fill="#59636e" text-anchor="middle" xml:space="preserve">source</text>
+<rect x="20" y="66" width="116" height="108" rx="4" fill="none" stroke="#8c959f" stroke-width="2.2"/>
+<text x="32" y="89" font-size="14" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">1</text>
+<rect x="50" y="80" width="58" height="8" fill="#8c959f" opacity="0.6"/>
+<text x="32" y="108" font-size="14" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">2</text>
+<rect x="50" y="99" width="34" height="8" fill="#8c959f" opacity="0.6"/>
+<text x="32" y="127" font-size="14" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">3</text>
+<rect x="50" y="118" width="66" height="8" fill="#8c959f" opacity="0.6"/>
+<text x="32" y="146" font-size="14" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">4</text>
+<rect x="50" y="137" width="48" height="8" fill="#8c959f" opacity="0.6"/>
+<text x="32" y="165" font-size="14" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">5</text>
+<rect x="50" y="156" width="26" height="8" fill="#8c959f" opacity="0.6"/>
+<text x="210.0" y="58" font-size="14" font-weight="400" fill="#59636e" text-anchor="middle" xml:space="preserve">amdbuilder</text>
+<rect x="152" y="66" width="116" height="108" rx="4" fill="none" stroke="#8c959f" stroke-width="2.2"/>
+<text x="164" y="89" font-size="14" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">1</text>
+<rect x="182" y="80" width="58" height="8" fill="#8c959f" opacity="0.6"/>
+<text x="164" y="108" font-size="14" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">2</text>
+<rect x="182" y="99" width="34" height="8" fill="#8c959f" opacity="0.6"/>
+<text x="164" y="127" font-size="14" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">3</text>
+<rect x="182" y="118" width="66" height="8" fill="#8c959f" opacity="0.6"/>
+<text x="164" y="146" font-size="14" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">4</text>
+<rect x="182" y="137" width="48" height="8" fill="#8c959f" opacity="0.6"/>
+<text x="164" y="165" font-size="14" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">5</text>
+<rect x="182" y="156" width="26" height="8" fill="#8c959f" opacity="0.6"/>
+<text x="20" y="208" font-size="16" font-weight="400" fill="#1f2328" text-anchor="start" xml:space="preserve">Good enough to try each</text>
+<text x="20" y="231" font-size="16" font-weight="400" fill="#1f2328" text-anchor="start" xml:space="preserve">change at once.</text>
+<path d="M303 147l-12-9v18z" fill="#59636e"/>
+<rect x="308" y="16" width="284" height="242" fill="none" stroke="#8c959f" stroke-width="1.6"/>
+<rect x="322" y="4" width="201" height="24" fill="#ffffff"/>
+<text x="330" y="22" font-size="17" font-weight="700" fill="#1f2328" text-anchor="start" xml:space="preserve">2 before a release</text>
+<text x="384.0" y="58" font-size="14" font-weight="400" fill="#59636e" text-anchor="middle" xml:space="preserve">source</text>
+<rect x="326" y="66" width="116" height="108" rx="4" fill="none" stroke="#8c959f" stroke-width="2.2"/>
+<text x="338" y="89" font-size="14" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">1</text>
+<rect x="356" y="80" width="58" height="8" fill="#8c959f" opacity="0.6"/>
+<text x="338" y="108" font-size="14" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">2</text>
+<rect x="356" y="99" width="34" height="8" fill="#8c959f" opacity="0.6"/>
+<text x="338" y="127" font-size="14" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">3</text>
+<rect x="356" y="118" width="66" height="8" fill="#8c959f" opacity="0.6"/>
+<text x="338" y="146" font-size="14" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">4</text>
+<rect x="356" y="137" width="48" height="8" fill="#8c959f" opacity="0.6"/>
+<text x="338" y="165" font-size="14" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">5</text>
+<rect x="356" y="156" width="26" height="8" fill="#8c959f" opacity="0.6"/>
+<text x="516.0" y="58" font-size="14" font-weight="400" fill="#59636e" text-anchor="middle" xml:space="preserve">Grunt</text>
+<rect x="458" y="66" width="116" height="108" rx="4" fill="none" stroke="#0f766e" stroke-width="2.2"/>
+<text x="470" y="89" font-size="14" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">1</text>
+<rect x="488" y="80" width="58" height="8" fill="#8c959f" opacity="0.6"/>
+<text x="470" y="108" font-size="14" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">2</text>
+<rect x="488" y="99" width="34" height="8" fill="#8c959f" opacity="0.6"/>
+<text x="470" y="127" font-size="14" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">3</text>
+<rect x="488" y="118" width="66" height="8" fill="#8c959f" opacity="0.6"/>
+<text x="470" y="146" font-size="14" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">4</text>
+<rect x="488" y="137" width="48" height="8" fill="#8c959f" opacity="0.6"/>
+<text x="470" y="165" font-size="14" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">5</text>
+<rect x="488" y="156" width="26" height="8" fill="#8c959f" opacity="0.6"/>
+<text x="326" y="208" font-size="16" font-weight="400" fill="#1f2328" text-anchor="start" xml:space="preserve">Run Grunt of Moodle once.</text>
+<text x="326" y="231" font-size="16" font-weight="400" fill="#1f2328" text-anchor="start" xml:space="preserve">It replaces the build.</text>
+<path d="M609 147l-12-9v18z" fill="#59636e"/>
+<rect x="614" y="16" width="284" height="242" fill="none" stroke="#8c959f" stroke-width="1.6"/>
+<rect x="628" y="4" width="150" height="24" fill="#ffffff"/>
+<text x="636" y="22" font-size="17" font-weight="700" fill="#1f2328" text-anchor="start" xml:space="preserve">3 the release</text>
+<rect x="648" y="74" width="216" height="84" rx="5" fill="none" stroke="#0f766e" stroke-width="2.4"/>
+<path d="M756.0 158v10M734.0 169h44" fill="none" stroke="#0f766e" stroke-width="2.4"/>
+<text x="756.0" y="64" font-size="14" font-weight="400" fill="#59636e" text-anchor="middle" xml:space="preserve">checks of Moodle</text>
+<text x="756.0" y="110" font-size="14" font-weight="700" fill="#1f2328" text-anchor="middle" xml:space="preserve">build of Grunt</text>
+<text x="756.0" y="130" font-size="14" font-weight="700" fill="#0f766e" text-anchor="middle" xml:space="preserve">accepted</text>
+<text x="632" y="208" font-size="16" font-weight="400" fill="#1f2328" text-anchor="start" xml:space="preserve">The checks accept only</text>
+<text x="632" y="231" font-size="16" font-weight="400" fill="#1f2328" text-anchor="start" xml:space="preserve">this build.</text>
+</g>
+</svg>
