@@ -8,7 +8,7 @@ browser leads to the right line of the source.
 
 It is meant for daily work, not for releases. For a release, use Moodle's own Grunt. Moodle's checks accept only that build.
 
-![Figure 1. A source file and its build side by side. Both have five lines with the same numbers. An error in line 4 of the build is in line 4 of the source.](docs/images/figure-1.svg)
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/figure-1-dark.svg"><img src="docs/images/figure-1-light.svg" width="100%" alt="Figure 1. The build and the source of a module side by side. Both have five lines with the same numbers. The browser reports an error in line 4 of the build, and line 4 of the source is the one to repair."></picture>
 
 *Figure 1. A line has the same number in the source and in the build. The first line of the build is shortened here.*
 
@@ -42,11 +42,7 @@ If a module cannot be built, the program names the file and ends with exit code 
 
 ## Design
 
-| Decision | Reason | Cost |
-|:--|:--|:--|
-| Keep all line numbers | Errors point to the source | The code is not made smaller |
-| Use only the standard library of Python | Nothing to install or update | No translation for old browsers |
-| Read plugin types from Moodle's own files | New types and subplugins are known | Outside of Moodle, the name may have to be given |
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/table-design-dark.svg"><img src="docs/images/table-design-light.svg" width="100%" alt="Keep all line numbers. Reason: Errors point to the source. Cost: The code is not made smaller. Use only the standard library of Python. Reason: Nothing to install or update. Cost: No translation for old browsers. Read plugin types from Moodle&#x27;s own files. Reason: New types and subplugins are known. Cost: Outside of Moodle, the name may have to be given."></picture>
 
 ## Scope
 
