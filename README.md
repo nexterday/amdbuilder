@@ -1,80 +1,79 @@
-# Moodle ES Module to Named AMD Builder
+# amdbuilder
 
-**Author:** [Nexterday](https://github.com/nexterday/)  
-**Copyright:** © 2026 [Nexterday]
+Builds the JavaScript modules of a Moodle plugin with nothing but Python.
 
-A zero-dependency Python 3 utility that compiles Moodle ES6 modules (`*/amd/src/**/*.js`) into Moodle-compatible named AMD modules (`*/amd/build/**/*.min.js`) **without Node.js, npm, or Grunt**, while preserving **1:1 line numbers** with the original source files.
+Moodle does not load the JavaScript files that a developer writes. It loads a converted copy, which is normally made with Node.js and
+Grunt. This program makes the copy without them, so a change can be tried at once. Each line keeps its number, so an error in the
+browser leads to the right line of the source.
 
----
+It is meant for daily work, not for releases. For a release, use Moodle's own Grunt. Moodle's checks accept only that build.
 
-## Features
+![Figure 1. A source file and its build side by side. Both have five lines with the same numbers. An error in line 4 of the build is in line 4 of the source.](docs/images/figure-1.svg)
 
-- **Same line numbers.** Line 40 of the source is line 40 of the build, so an error in the browser console points to the right place in `amd/src`.
-- **Names of modules.** The component comes from `version.php`, or from the place of the folder in Moodle. Plugin types and subplugins are read from Moodle's own `components.json` and `subplugins.json`, also in Moodle 5.1 and later with the folder `public`.
-- **Exports as in Moodle.** A module with only a default export returns it directly, so `$PAGE->requires->js_call_amd()` finds the function or class. Named exports stay live: other modules see when an exported variable changes.
-- **Syntax:** all forms of `import` and `export`, `export * from`, destructured exports, `import()`, and sources without semicolons. Older modules with `define([...], ...)` get their name added.
-- **Watch mode** (`--watch`) builds a module when it is saved and deletes the build when the source is deleted.
-- **Only the standard library** of Python.
+*Figure 1. A line has the same number in the source and in the build. The first line of the build is shortened here.*
 
-The code is not minified and not translated for old browsers, and there are no source maps. Use it while you write a plugin. For a release, build with Moodle's Grunt: `moodle-plugin-ci grunt` compares the files and accepts only that build.
+## Procedure
 
----
+The program needs Python 3.8 or later and no other package. Copy
+[`build_moodle_amd.py`](build_moodle_amd.py) to your computer and give it a folder:
 
-## Requirements
-
-- **Python 3.8+**
-
----
-
-## Usage
-
-### Build a single Moodle plugin
 ```bash
+# One plugin
 python3 build_moodle_amd.py /path/to/moodle/mod/myplugin
-```
 
-### Build a standalone plugin repository (outside a Moodle tree)
-```bash
+# The same plugin, built again after each save
+python3 build_moodle_amd.py /path/to/moodle/mod/myplugin --watch
+
+# A plugin outside of Moodle
 python3 build_moodle_amd.py . --component block_myblock
-```
 
-### Build all AMD modules across an entire Moodle installation
-```bash
+# All modules of a Moodle
 python3 build_moodle_amd.py /path/to/moodle
 ```
 
-### Watch mode (auto-rebuild on save during development)
-```bash
-python3 build_moodle_amd.py /path/to/moodle/mod/myplugin --watch
-```
+| Option | Meaning |
+|:--|:--|
+| `target` | Moodle, a plugin or an `amd` folder; the current folder if left out |
+| `-c`, `--component` | Full name of the plugin, if there is no `version.php` |
+| `-w`, `--watch` | Build again after each save, and delete the build of a deleted file |
+| `--interval` | Seconds between two looks at the files, 0.5 if left out |
 
-The program ends with exit code 1 when a module could not be built, and names the file.
+If a module cannot be built, the program names the file and ends with exit code 1. The other modules are still built.
 
----
+## Design
 
-## CLI Options
+| Decision | Reason | Cost |
+|:--|:--|:--|
+| Keep all line numbers | Errors point to the source | The code is not made smaller |
+| Use only the standard library of Python | Nothing to install or update | No translation for old browsers |
+| Read plugin types from Moodle's own files | New types and subplugins are known | Outside of Moodle, the name may have to be given |
 
-| Flag | Description |
-| :--- | :--- |
-| `target` | Path to Moodle root, a plugin directory, or an `amd/` folder (defaults to current working directory). |
-| `-c`, `--component` | Explicit frankenstyle component name (e.g., `mod_myplugin`) when building outside a Moodle directory tree or without `version.php`. |
-| `-w`, `--watch` | Watch `amd/src/**/*.js` for changes and rebuild automatically on save. |
-| `--interval` | Polling interval in seconds for `--watch` mode (default: `0.5`). |
+## Scope
 
----
+All forms of `import` and `export` are supported, also `import()`, `export * from` and code without semicolons. Older modules that
+begin with `define` get their name added. Moodle 5.1 and later, with the folder `public`, works as well.
 
-## Quality
+There are no source maps.
 
-| What | How much (version 1.1.0) |
-| :--- | :--- |
-| Unit tests | 15, most of them run the built module in Node.js |
-| Comparison with Moodle 5.3 | 815 modules with the same name, dependencies and exports, 0 different |
-| Comparison with Moodle 4.5 | 796 modules the same, 0 different |
+## Evidence
 
-Four modules in each Moodle need a real browser and were not compared. The comparison looks at what a module offers, not at everything it does. These numbers do not replace a trial with your own plugin. The [test plan](docs/TEST_PLAN.md) says how to repeat the tests.
+Version 1.1.0 was compared with the build that Moodle ships. The comparison covers the name, the dependencies and the exports of
+each module.
 
----
+| Moodle | Same | Different | Left out |
+|:--|--:|--:|--:|
+| 5.3 | 815 | 0 | 4 |
+| 4.5 | 796 | 0 | 4 |
 
-## Contributing and licence
+The four modules that were left out need a real browser. The comparison shows what a module offers, not everything it does. In addition, 15 unit tests
+pass; most of them run the built module in Node.js. The [test plan](docs/TEST_PLAN.md) says how to repeat all this.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md). The licence is in [LICENSE](LICENSE). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+Further reading: [changes](CHANGELOG.md), [contributing](CONTRIBUTING.md), [security policy](SECURITY.md).
+
+## Colophon
+
+| Checks on `main` | Version | Python | Licence |
+|:--|:--|:--|:--|
+| [![Result of the latest checks](https://img.shields.io/github/actions/workflow/status/nexterday/amdbuilder/ci.yml?branch=main&style=flat-square&label=&color=57534c)](https://github.com/nexterday/amdbuilder/actions/workflows/ci.yml) | 1.1.0 | 3.8 or later | [GNU GPL v3](LICENSE) |
+
+Copyright 2026 [Nexterday](https://github.com/nexterday).
